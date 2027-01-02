@@ -121,7 +121,7 @@ function ms_queued_ok() { # <from-ledger> <from-slot>
     [[ -n "$n" ]] || continue
     # shellcheck disable=SC2016 # the stored form is the literal text ${CLAUDE_CONFIG_DIR}
     [[ "$p" != '${CLAUDE_CONFIG_DIR}/'* || -z "${CCXP_PROFILE_DIR:-}" ]] || p="${CCXP_PROFILE_DIR%/}/${p#*/}"
-    [[ -f "$p" && -r "$p" ]] || { ms_err "refused: queued r$n of $2 has no saved prompt (${p:-none}); restore the file or drop it (ledger.sh queue drop $n)"; return 1; }
+    [[ -f "$p" && -r "$p" ]] || { ms_err "refused: queued r$n of $2 has no saved prompt (${p:-none}); restore the file or drop it: CCXP_LEDGER_FILE=$1 ledger.sh queue drop $n"; return 1; }
   done < <(jq -r '(.queued // [])[] | "\(.job)\t\(.prompt // "")"' "$1")
 }
 

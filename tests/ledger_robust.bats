@@ -127,3 +127,34 @@ edit() { jq "$1" "$F" > "$F.edit" && mv "$F.edit" "$F"; }
   [ "$(grep -c '"torn' "$J")" = 1 ]
   [ "$(jq -R -r 'fromjson? | select(.id == "l10") | .seen' "$J")" = 2 ]
 }
+
+@test "a write still stores a path under the profile in its portable form" {
+  seed
+  L decision add "keep the logs" >/dev/null
+  D="$CLAUDE_CONFIG_DIR/ccxp-decisions.json"
+  edit ".next[0].context = \"$CLAUDE_CONFIG_DIR/context/a.md\" | .running[0].context = \"$CLAUDE_CONFIG_DIR/context/r.md\""
+  jq ".decisions[0].context = \"$CLAUDE_CONFIG_DIR/context/d.md\"" "$D" > "$D.edit" && mv "$D.edit" "$D"
+  L next add "new" >/dev/null
+  L decision add "second" >/dev/null
+  [ "$(jq -r '.next[0].context' "$F")" = '${CLAUDE_CONFIG_DIR}/context/a.md' ]
+  [ "$(jq -r '.running[0].context' "$F")" = '${CLAUDE_CONFIG_DIR}/context/r.md' ]
+  [ "$(jq -r '.decisions[0].context' "$D")" = '${CLAUDE_CONFIG_DIR}/context/d.md' ]
+}
+
+@test "two rows with one ref keep their own unknown fields" {
+  seed
+  edit '.done = [{ref: "n1", text: "a", note: "A"}, {ref: "n1", text: "b", note: "B"}]'
+  L next add "new" >/dev/null
+  [ "$(jq -r '[.done[].note] | join(",")' "$F")" = "A,B" ]
+}
+
+@test "after a ledger is set aside, no saved prompt is handed out again or overwritten" {
+  mkdir -p "$CLAUDE_CONFIG_DIR/ccxp-prompts"
+  echo "prompt of the old job 5" > "$CLAUDE_CONFIG_DIR/ccxp-prompts/5.md"
+  printf '{"cut' > "$F"
+  [ "$(L job next 2>/dev/null)" = 6 ]
+  printf '{"cut' > "$F"
+  L start 5 "explicit number" --no-task t --prompt-stdin <<<"the new prompt" >/dev/null 2>&1
+  [ "$(cat "$CLAUDE_CONFIG_DIR/ccxp-prompts/5.md")" = "the new prompt" ]
+  [ "$(cat "$CLAUDE_CONFIG_DIR"/ccxp-prompts/5.md.kept-*)" = "prompt of the old job 5" ]
+}
