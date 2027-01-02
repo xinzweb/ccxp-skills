@@ -241,3 +241,23 @@ setup() {
   grep -qxF 'secret.env' .git/info/exclude
   grep -qxF '/.claude/worktrees/' .git/info/exclude
 }
+
+@test "release keeps a worktree folder that lost its .git file, with what is in it (T20261231-959746)" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 lost 2>/dev/null)"
+  echo draft > "$p/draft.txt"
+  mv "$p/.git" "$BATS_TEST_TMPDIR/lost-git-file"
+  run env CCXP_TRASH_SH=/nonexistent bash "$SI" release "$p"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"kept $p"* ]]
+  [ -f "$p/draft.txt" ]
+}
+
+@test "release . from inside a clean worktree removes it (T20261231-959746)" {
+  cd "$CLONE"
+  p="$(bash "$SI" acquire T1 dot 2>/dev/null)"
+  cd "$p"
+  run bash "$SI" release .
+  [ "$status" -eq 0 ]
+  [ ! -e "$p" ]
+}
